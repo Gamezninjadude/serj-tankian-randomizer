@@ -1,0 +1,244 @@
+<title>Random Serj Tankian</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f1ec;
+    --card: #ffffff;
+    --ink: #1c1a17;
+    --muted: #75706a;
+    --accent: #b3261e;
+    --border: #e5e0d8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17140f;
+      --card: #221e18;
+      --ink: #f2ede4;
+      --muted: #a39c90;
+      --accent: #ff6b5e;
+      --border: #35302a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 16px 60px;
+    gap: 20px;
+  }
+  h1 {
+    font-size: 22px;
+    margin: 4px 0 0;
+    letter-spacing: -0.01em;
+  }
+  p.tag {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    text-align: center;
+  }
+  .stage {
+    width: min(520px, 92vw);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+  }
+  .frame {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    background: var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .frame .state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 14px;
+    padding: 20px;
+    text-align: center;
+  }
+  .meta {
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .meta .title {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .meta .credit {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .meta .credit a { color: inherit; }
+  button {
+    appearance: none;
+    border: none;
+    background: var(--accent);
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 12px 22px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  .source {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .source a { color: inherit; }
+</style>
+
+<h1>Random Serj Tankian</h1>
+<p class="tag">Freely-licensed photos of Serj Tankian, pulled live from Wikimedia Commons.</p>
+
+<div class="stage">
+  <div class="frame" id="frame">
+    <div class="state" id="state">Loading photos&hellip;</div>
+  </div>
+  <div class="meta" id="meta" style="display:none;">
+    <div class="title" id="metaTitle"></div>
+    <div class="credit" id="metaCredit"></div>
+  </div>
+</div>
+
+<button id="nextBtn" disabled>Show me Serj</button>
+<p class="source">Images &amp; metadata via the <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a> API.</p>
+
+<script>
+  var pool = [];
+  var lastIndex = -1;
+
+  var frame = document.getElementById("frame");
+  var state = document.getElementById("state");
+  var meta = document.getElementById("meta");
+  var metaTitle = document.getElementById("metaTitle");
+  var metaCredit = document.getElementById("metaCredit");
+  var nextBtn = document.getElementById("nextBtn");
+
+  function stripTags(html) {
+    var div = document.createElement("div");
+    div.innerHTML = html || "";
+    return div.textContent || div.innerText || "";
+  }
+
+  function apiUrl(gsroffset) {
+    var params = [
+      "action=query",
+      "generator=search",
+      "gsrsearch=" + encodeURIComponent("Serj Tankian"),
+      "gsrnamespace=6",
+      "gsrlimit=50",
+      "gsroffset=" + (gsroffset || 0),
+      "prop=imageinfo",
+      "iiprop=url|extmetadata",
+      "iiurlwidth=900",
+      "format=json",
+      "origin=*"
+    ];
+    return "https://commons.wikimedia.org/w/api.php?" + params.join("&");
+  }
+
+  function looksLikePhotoOfHim(title) {
+    return /serj[ _]tankian/i.test(title) && !/logo|flag|map\.svg/i.test(title);
+  }
+
+  async function loadPool() {
+    try {
+      var offsets = [0, 50];
+      var results = [];
+      for (var i = 0; i < offsets.length; i++) {
+        var res = await fetch(apiUrl(offsets[i]));
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        var data = await res.json();
+        var pages = (data.query && data.query.pages) || {};
+        Object.keys(pages).forEach(function (key) {
+          var page = pages[key];
+          var info = page.imageinfo && page.imageinfo[0];
+          if (!info || !info.thumburl) return;
+          if (!looksLikePhotoOfHim(page.title)) return;
+          var meta = info.extmetadata || {};
+          results.push({
+            title: page.title.replace(/^File:/, "").replace(/\.[a-zA-Z0-9]+$/, ""),
+            imgUrl: info.thumburl,
+            pageUrl: info.descriptionurl,
+            artist: stripTags(meta.Artist && meta.Artist.value),
+            license: (meta.LicenseShortName && meta.LicenseShortName.value) || ""
+          });
+        });
+        if (!data.continue) break;
+      }
+      // de-dupe by pageUrl
+      var seen = {};
+      pool = results.filter(function (r) {
+        if (seen[r.pageUrl]) return false;
+        seen[r.pageUrl] = true;
+        return true;
+      });
+      if (!pool.length) throw new Error("No photos found");
+      nextBtn.disabled = false;
+      showRandom();
+    } catch (err) {
+      state.textContent = "Couldn't load photos (" + err.message + "). Check your connection and try again.";
+    }
+  }
+
+  function showRandom() {
+    if (!pool.length) return;
+    var idx = Math.floor(Math.random() * pool.length);
+    if (pool.length > 1 && idx === lastIndex) {
+      idx = (idx + 1) % pool.length;
+    }
+    lastIndex = idx;
+    var pick = pool[idx];
+
+    state.textContent = "";
+    var img = new Image();
+    img.alt = pick.title;
+    img.onload = function () {
+      frame.innerHTML = "";
+      frame.appendChild(img);
+    };
+    img.onerror = function () {
+      frame.innerHTML = '<div class="state">Image failed to load, tap the button to try another.</div>';
+    };
+    img.src = pick.imgUrl;
+
+    metaTitle.textContent = pick.title;
+    var creditBits = [];
+    if (pick.artist) creditBits.push(pick.artist);
+    if (pick.license) creditBits.push(pick.license);
+    metaCredit.innerHTML = (creditBits.length ? creditBits.join(" · ") + " — " : "") +
+      '<a href="' + pick.pageUrl + '" target="_blank" rel="noopener">source</a>';
+    meta.style.display = "flex";
+  }
+
+  nextBtn.addEventListener("click", showRandom);
+  loadPool();
+</script>
